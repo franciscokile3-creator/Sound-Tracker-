@@ -1,0 +1,168 @@
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+local char = player.Character or player.CharacterAdded:Wait()
+
+-- Create ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "CharSoundTrackerUI"
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- Main Frame (smaller)
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 250, 0, 350) -- smaller size
+frame.Position = UDim2.new(0.5, -125, 0.5, -175)
+frame.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+frame.Parent = screenGui
+frame.Active = true
+frame.Draggable = true
+
+-- Title
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 30)
+title.Position = UDim2.new(0, 0, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "Sound Tracker"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.SourceSansBold
+title.TextSize = 20
+title.Parent = frame
+
+-- Close Button
+local closeButton = Instance.new("TextButton")
+closeButton.Size = UDim2.new(0, 25, 0, 25)
+closeButton.Position = UDim2.new(1, -30, 0, 5) -- top-right corner
+closeButton.Text = "X"
+closeButton.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+closeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeButton.Font = Enum.Font.SourceSansBold
+closeButton.TextSize = 18
+closeButton.Parent = frame
+closeButton.MouseButton1Click:Connect(function()
+    screenGui:Destroy()
+end)
+
+-- Scrolling frame for sound list
+local scrollFrame = Instance.new("ScrollingFrame")
+scrollFrame.Size = UDim2.new(1, -10, 1, -40)
+scrollFrame.Position = UDim2.new(0, 5, 0, 35)
+scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+scrollFrame.ScrollBarThickness = 8
+scrollFrame.BackgroundTransparency = 1
+scrollFrame.Parent = frame
+
+local layout = Instance.new("UIListLayout")
+layout.Parent = scrollFrame
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.Padding = UDim.new(0, 4)
+
+-- Folder for replayed sounds
+local soundFolder = workspace:FindFirstChild("TrackedSounds") or Instance.new("Folder", workspace)
+soundFolder.Name = "TrackedSounds"
+
+local trackedSounds = {} -- to avoid duplicates
+
+-- Function to add a sound to the UI
+local function addSoundToUI(sound)
+    local soundId = sound.SoundId:match("%d+")
+    if trackedSounds[soundId] then return end
+    trackedSounds[soundId] = true
+
+    local soundFrame = Instance.new("Frame")
+    soundFrame.Size = UDim2.new(1, -4, 0, 30) -- smaller frame
+    soundFrame.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    soundFrame.Parent = scrollFrame
+
+    local soundLabel = Instance.new("TextLabel")
+    soundLabel.Size = UDim2.new(0.5, 0, 1, 0)
+    soundLabel.Position = UDim2.new(0, 0, 0, 0)
+    soundLabel.BackgroundTransparency = 1
+    soundLabel.Text = "ID: " .. soundId
+    soundLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    soundLabel.Font = Enum.Font.SourceSans
+    soundLabel.TextSize = 14
+    soundLabel.TextXAlignment = Enum.TextXAlignment.Left
+    soundLabel.Parent = soundFrame
+
+    local playButton = Instance.new("TextButton")
+    playButton.Size = UDim2.new(0.2, 0, 0.8, 0)
+    playButton.Position = UDim2.new(0.55, 0, 0.1, 0)
+    playButton.Text = "Play"
+    playButton.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+    playButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    playButton.Font = Enum.Font.SourceSansBold
+    playButton.TextSize = 14
+    playButton.Parent = soundFrame
+
+    local copyButton = Instance.new("TextButton")
+    copyButton.Size = UDim2.new(0.2, 0, 0.8, 0)
+    copyButton.Position = UDim2.new(0.77, 0, 0.1, 0)
+    copyButton.Text = "Copy"
+    copyButton.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+    copyButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    copyButton.Font = Enum.Font.SourceSansBold
+    copyButton.TextSize = 14
+    copyButton.Parent = soundFrame
+
+    -- Play button functionality
+    playButton.MouseButton1Click:Connect(function()
+        local testSound = Instance.new("Sound")
+        testSound.SoundId = "rbxassetid://"..soundId
+        testSound.Parent = soundFolder
+        testSound:Play()
+        testSound.Ended:Connect(function()
+            testSound:Destroy()
+        end)
+    end)
+
+    -- Copy button functionality
+    copyButton.MouseButton1Click:Connect(function()
+        pcall(function()
+            setclipboard(soundId)
+        end)
+    end)
+
+    -- Update canvas size
+    local count = 0
+    for _ in pairs(trackedSounds) do count = count + 1 end
+    scrollFrame.CanvasSize = UDim2.new(0, 0, 0, count * 34)
+end
+
+-- Monitor sounds
+local function monitorCharacterSounds(character)
+    for _, sound in pairs(character:GetDescendants()) do
+        if sound:IsA("Sound") then
+            sound:GetPropertyChangedSignal("IsPlaying"):Connect(function()
+                if sound.IsPlaying then
+                    addSoundToUI(sound)
+                end
+            end)
+            if sound.IsPlaying then
+                addSoundToUI(sound)
+            end
+        end
+    end
+
+    character.DescendantAdded:Connect(function(desc)
+        if desc:IsA("Sound") then
+            desc:GetPropertyChangedSignal("IsPlaying"):Connect(function()
+                if desc.IsPlaying then
+                    addSoundToUI(desc)
+                end
+            end)
+            if desc.IsPlaying then
+                addSoundToUI(desc)
+            end
+        end
+    end)
+end
+
+-- Start monitoring
+monitorCharacterSounds(char)
+
+-- Reconnect if character respawns
+player.CharacterAdded:Connect(function(newChar)
+    char = newChar
+    trackedSounds = {}
+    scrollFrame:ClearAllChildren()
+    monitorCharacterSounds(char)
+end)
